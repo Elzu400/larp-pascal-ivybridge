@@ -116,7 +116,7 @@ mod tests {
     #[test]
     #[ignore]
     fn audit_title_images() {
-        let dir = r"C:\Users\denise\Downloads\larp-v1.1.12-windows-nvidia-UPDATE\Larp\cache\images";
+        let dir = std::env::var("LARP_IMAGES_DIR").expect("set LARP_IMAGES_DIR to the larp cache\\images folder");
         let files = [
             "larp-image-b99f876b74d4a77f.dll",
             "larp-image-2d3fbea0ca5034e7.dll",
@@ -125,7 +125,7 @@ mod tests {
             "larp-image-cb71456919aada87.dll",
         ];
         for name in files {
-            let path = std::path::Path::new(dir).join(name);
+            let path = std::path::Path::new(&dir).join(name);
             let data = std::fs::read(&path).expect("read image");
             let info = larp_pe::ImageInfo::parse(&data).expect("parse pe");
             let mut branch_targets: HashSet<u64> = HashSet::new();
