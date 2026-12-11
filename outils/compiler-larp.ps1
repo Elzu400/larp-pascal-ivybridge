@@ -1,4 +1,4 @@
-param([string]$Cible = "$PSScriptRoot\..\target-larp", [string]$Sortie = "$PSScriptRoot\..\paquet\bin\larp.exe", [string]$Cpu = 'x86-64-v2')
+param([string]$Cible = "$PSScriptRoot\..\target-larp", [string]$Sortie = "$PSScriptRoot\..\paquet\bin\larp.exe", [string]$Cpu = 'ivybridge')
 # Compile larp.exe (release) depuis larp\ du depot. Prerequis : Rust (rustup ; la version vient de
 # larp\rust-toolchain.toml), Visual Studio Build Tools (C++), Windows SDK (dxc.exe).
 # -Cpu : x86-64-v2 par defaut (tout processeur depuis ~2009) ; "native" pour ton seul PC.

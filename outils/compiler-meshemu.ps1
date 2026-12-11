@@ -1,4 +1,4 @@
-param([string]$Cible = "$PSScriptRoot\..\target-meshemu", [string]$Paquet = "$PSScriptRoot\..\paquet\bin", [switch]$SansAvx2)
+param([string]$Cible = "$PSScriptRoot\..\target-meshemu", [string]$Paquet = "$PSScriptRoot\..\paquet\bin", [switch]$SansAvx2 = $true)
 # Compile le patch mesh shaders depuis meshemu\ : d3d12.dll (proxy, C++) et meshemu-conv.exe (Rust).
 # Prerequis : Visual Studio Build Tools (C++ x64, ml64), Windows SDK (dxc.exe), Rust.
 # d3d12.dll : /O2 /GL /arch:AVX2 + LTCG (comme le pack) ; -SansAvx2 pour un vieux processeur. PDB nomme sans chemin.
