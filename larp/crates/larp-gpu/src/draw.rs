@@ -7764,7 +7764,7 @@ impl State {
         }
         if kind == DISPATCH && self.sky_miss_left_out(p) {
             once!("reflections' miss program left out for opaque and transparent surfaces (raymiss=1 in LARP_AMBIENT_LIVE runs it)");
-            return false;
+            return Prepare::Dropped;
         }
         let len = u64::from(stride) * u64::from(max.max(1));
         let Some(args) = self.memo.find(arguments, len, Asker::Indirect) else {
@@ -7782,7 +7782,7 @@ impl State {
             None => None,
         };
         if kind == MESH && self.far_shadow_mesh() {
-            return true;
+            return Prepare::Ready;
         }
         let Some(signature) = matches!(kind, DRAW | INDEXED | DISPATCH | MESH)
             .then(|| host_signature(kind, stride))
@@ -7813,10 +7813,10 @@ impl State {
                     match self.prepare_for(list, false, true) {
                         Prepare::Ready => {}
                         // Masked out by its quad sample mask: nothing to draw, nothing dropped.
-                        Prepare::MaskedOut => return true,
+                        Prepare::MaskedOut => return Prepare::MaskedOut,
                         Prepare::Dropped => {
                             why("prepare failed");
-                            return false;
+                            return Prepare::Dropped;
                         }
                     }
                     #[cfg(not(feature = "diagnostics"))]
@@ -7826,7 +7826,7 @@ impl State {
                     unsafe { list.list.ExecuteIndirect(&draw, 1, &scratch, at, None, 0) };
                     crate::meshemu::DRAWN.fetch_add(1, Ordering::Relaxed);
                     DRAWN.fetch_add(1, Ordering::Relaxed);
-                    return true;
+                    return Prepare::Ready;
                 }
             }
         }
@@ -7913,7 +7913,7 @@ impl State {
             }
         }
         if kind == DISPATCH && self.miss_replaced_here(list, p) {
-            return true;
+            return Prepare::Ready;
         }
         #[cfg(feature = "diagnostics")]
         list.note_op(|| {
