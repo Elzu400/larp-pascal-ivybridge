@@ -140,6 +140,8 @@ pub const SWITCHES: &[&str] = &[
     "LARP_LOOP_REPORT",
     "LARP_MESH_EDGE_FLAGS",
     "LARP_PS_KEEP_WATERFALL",
+    "LARP_NAN_SCRUB",
+    "LARP_RT_MISS",
     "LARP_SHADER_LOOP_LIMIT",
     "LARP_SHADER_OPT",
 ];

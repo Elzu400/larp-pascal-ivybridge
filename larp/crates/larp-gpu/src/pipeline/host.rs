@@ -736,7 +736,11 @@ impl HostPipeline {
             stages
         };
         if mesh.is_some() && !mesh_shaders {
-            return refuse("the host GPU has no mesh shaders (or no shader model 6.6)", shaders);
+            return refuse(
+                "the host GPU has no mesh shaders (or no shader model 6.6); on a GTX 10 / pre-Turing card put the mesh \
+                 shader patch's d3d12.dll and its meshemu folder beside larp.exe",
+                shaders,
+            );
         }
         for &(s, _, quad) in &stages {
             translation(s, quad)?;

@@ -1023,6 +1023,11 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     }
     if p.made.get().is_none() {
         start(p, REQUESTED);
+        if let Some(budget) = async_mesh(p) {
+            // Made by a worker; its draws are dropped until then (`LARP_ASYNC_MESH`).
+            wait_budgeted(p, frame, budget);
+            return p.made.get()?.as_ref();
+        }
         // When worker spawning failed (`!workers()`), `start` already built `p`
         // synchronously; re-check before applying any budget/wait path.
         if p.made.get().is_none() {
@@ -1184,6 +1189,32 @@ fn run_budgeted_wait(
         }
     }
     action
+}
+
+/// `LARP_ASYNC_MESH=<ms>` (GTX 10 patch, off by default): a pipeline with a mesh stage is not
+/// waited for past `<ms>` a frame (a budget shared by all threads, [`wait_budgeted`]): a worker
+/// makes it, and its draws are dropped until it is made. On a GTX 1080 an emulated mesh pipeline
+/// (`meshemu`) takes 0.1 to 2.7 s to make, blob on disk or not: the proxy builds its emulation
+/// pipelines from the shaders each time, without the cached blob. Each one the world met first
+/// held the frame that long; the object now shows a few frames late instead. Compute and the
+/// decoration bake's pipelines are always waited for ([`Pending::lasting`]), and those that
+/// draws asked for in earlier runs are made at the menu (`LARP_KEEP_DRAWN_PIPELINES`). Returns
+/// the budget when `p` is one of those.
+fn async_mesh(p: &Pending) -> Option<Duration> {
+    static BUDGET: OnceLock<Option<Duration>> = OnceLock::new();
+    let budget = BUDGET.get_or_init(|| {
+        let raw = std::env::var("LARP_ASYNC_MESH").ok();
+        let budget = raw.as_deref().and_then(|v| v.trim().parse::<u64>().ok()).map(|ms| Duration::from_millis(ms.max(1)));
+        if let Some(d) = budget {
+            tracing::info!(
+                budget_ms = d.as_millis() as u64,
+                "pipelines: mesh pipelines are made by the workers, their draws dropped until made (LARP_ASYNC_MESH)"
+            );
+        }
+        budget
+    }).as_ref().copied()?;
+    let mesh = p.shaders.iter().any(|s| s.stage == "mesh");
+    (mesh && !p.lasting()).then_some(budget)
 }
 
 fn parse_wait_budget(raw: Option<&str>) -> Option<Duration> {
@@ -2723,6 +2754,10 @@ fn worker_count() -> (usize, usize) {
             );
         }
     }
+    if let Some(n) = resolve_asked_workers(std::env::var("LARP_PRELOAD_THREADS_MENU").ok().as_deref(), None, logical) {
+        // `LARP_PRELOAD_THREADS_MENU` (GTX 10 patch): the count while held at the menu, never below the steady one.
+        while_held = n.max(workers);
+    }
     tracing::info!(workers, while_held, logical, ram_gib = ?ram_gib, "host pipeline workers: started");
     (workers, while_held)
 }
@@ -3268,6 +3303,11 @@ fn left_out(shaders: &[Arc<Shader>]) -> Option<&'static str> {
     }
     if amd_glass_left_out(shaders) {
         return Some("AMD amdxc64 breakable-glass prepass crash workaround (LARP_AMD_GLASS_PREPASS=1 keeps it)");
+    }
+    if shaders.iter().any(|s| crate::meshemu::pascal_left_out(&s.hash)) {
+        return Some(
+            "GPU hang (TEX LAYOUT) on cards without mesh shaders under the mesh shader patch (LARP_PASCAL_HANGS=1 keeps it)",
+        );
     }
     None
 }

@@ -1193,6 +1193,13 @@ pub fn apply(hash: &str, stage: &str, host: &mut HostShader) -> Option<&'static 
         );
         return None;
     }
+    // `LARP_RT_MISS=1` (cards below ray-tracing tier 1.1): a replacement that
+    // traces structures would be refused by the host and its dispatches
+    // dropped; the translation, whose queries all miss, is used instead.
+    if larp_shader::emit::sites::missed() && (!file.views.is_empty() || file.heap) {
+        tracing::info!(hash, stage, "shader replacement passed over: it traces structures, LARP_RT_MISS=1 (the translation's queries miss)");
+        return None;
+    }
     let mut with = match with_views(host, &file.views) {
         Ok(with) => with,
         Err(why) => {
