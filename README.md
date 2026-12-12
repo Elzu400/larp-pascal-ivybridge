@@ -27,9 +27,9 @@ There are two releases. **Use v0.1 unless you have a reason not to.**
 | Release | Branch | Based on larp | Status |
 |---|---|---|---|
 | **v0.1 (recommended)** | `main` | `1.2.6-rc.1` (upstream `6e1c82a2`) | tested in game on GTX 1080 + i7-4930K: stable, about 15 fps |
-| v0.2-latest (experimental) | `larp-latest` | upstream `8d39fbf2` (2026-12-11) | builds, but **noticeably worse in game** than v0.1; kept for anyone who wants to work on a newer larp |
+| v0.2-latest (experimental) | `larp-latest` | upstream `main` at `8d39fbf2` (2026-12-12), install with the larp `v1.3.1` FULL zip | builds, but **noticeably worse in game** than v0.1; kept for anyone who wants to work on a newer larp |
 
-Each pack only works with the larp FULL zip of the version in the table: use larp `1.2.6-rc.1` with v0.1 and the upstream build of 2026-12-11 or later with v0.2-latest (the release notes say exactly which). Mixing them gives errors such as *"a host command list did not close"*.
+Each pack only works with the larp FULL zip of the version in the table: use larp `1.2.6-rc.1` with v0.1 and larp `v1.3.1` with v0.2-latest. v0.2-latest is built from a slightly newer commit than v1.3.1; the pack replaces `larp.exe` and the shader files, so the rest of the zip is only data. Mixing them gives errors such as *"a host command list did not close"*.
 
 ## Hardware
 
