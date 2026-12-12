@@ -11,14 +11,25 @@ It combines three things:
 
 | Part | Origin |
 |---|---|
-| larp, rebased on upstream commit `8d39fbf2` (2026-12-11) | [larpcity/larp](https://github.com/larpcity/larp) |
+| larp (see [Which version to download](#which-version-to-download)) | [larpcity/larp](https://github.com/larpcity/larp) |
 | GTX 10 pack: mesh shader emulation (`meshemu`), ray-miss handling, ambient-light stand-in, launcher | [cicicitroen/pascal-gtx10](https://github.com/cicicitroen/pascal-gtx10) |
 | Static AVX2 translator (`apps/larp/src/ivy_bridge*.rs`) | [allydevs0/unlarp-ivybridge](https://github.com/allydevs0/unlarp-ivybridge) |
 
 > [!WARNING]
-> **Status: experimental.** On a GTX 1080 + i7-4930K the game starts and is playable at about **15 fps** (median; 11–24) at the lowest settings (render scale 0.4, upscaled with FSR 3.1). Some character faces/bodies pop in late, and visuals are well below the original. The `main` branch is what was tested in game. The `larp-latest` branch (current upstream) compiles but has had little in-game testing.
+> **Status: experimental.** On a GTX 1080 + i7-4930K the game starts and is playable at about **15 fps** (median; 11-24) at the lowest settings (render scale 0.4, upscaled with FSR 3.1). Some character faces/bodies pop in late, and visuals are well below the original.
 >
 > This repository ships **no game files** and never modifies the game. You need your own copy of the game.
+
+## Which version to download
+
+There are two releases. **Use v0.1 unless you have a reason not to.**
+
+| Release | Branch | Based on larp | Status |
+|---|---|---|---|
+| **v0.1 (recommended)** | `main` | `1.2.6-rc.1` (upstream `6e1c82a2`) | tested in game on GTX 1080 + i7-4930K: stable, about 15 fps |
+| v0.2-latest (experimental) | `larp-latest` | upstream `8d39fbf2` (2026-12-11) | builds, but **noticeably worse in game** than v0.1; kept for anyone who wants to work on a newer larp |
+
+Each pack only works with the larp FULL zip of the version in the table: use larp `1.2.6-rc.1` with v0.1 and the upstream build of 2026-12-11 or later with v0.2-latest (the release notes say exactly which). Mixing them gives errors such as *"a host command list did not close"*.
 
 ## Hardware
 
@@ -47,7 +58,7 @@ There are two routes. Route A needs a release zip; Route B builds everything you
 
 ### A. From a release zip
 
-1. Download the larp **FULL** zip named in the release notes (`larp-v…-windows-FULL.zip`) from [larpcity/larp releases](https://github.com/larpcity/larp/releases) and extract it to `C:\`. It already contains a `Larp` folder, giving `C:\Larp`.
+1. Download the larp **FULL** zip named in the release notes of the version you chose (`larp-v…-windows-FULL.zip`) from [larpcity/larp releases](https://github.com/larpcity/larp/releases) and extract it to `C:\`. It already contains a `Larp` folder, giving `C:\Larp`.
 2. Download this repository's pack zip (`GTX10-pack-v….zip`) and extract it **into `C:\Larp`**, replacing files. This replaces `bin\larp.exe` and `bin\shader-replace\` and adds `bin\d3d12.dll` (the mesh shader patch) and `bin\meshemu\`.
 3. Verify the SHA-256 hashes against the ones in the release notes (`Get-FileHash <file> -Algorithm SHA256`).
 4. Go to [First run](#first-run).
@@ -57,7 +68,7 @@ There are two routes. Route A needs a release zip; Route B builds everything you
 ```powershell
 git clone https://github.com/Elzu400/larp-pascal-ivybridge.git C:\gtx10\larp-new   # NOT under C:\Users: your user name would end up inside the exe
 cd C:\gtx10\larp-new
-git checkout larp-latest        # or: main
+git checkout main               # recommended; or: larp-latest (experimental)
 .\outils\compiler-larp.ps1      # ~7 min, default target is Ivy Bridge (no AVX2), output: paquet\bin\larp.exe
 .\outils\compiler-meshemu.ps1   # d3d12.dll + meshemu-conv.exe -> paquet\bin (default: no AVX2)
 ```
