@@ -40,9 +40,9 @@ En jeu
 Attendu sur une GTX 1080 : 15 a 22 img/s en rendu 0.4 (768x432 remonte en 1920x1080 par FSR 3.1).
 Option : la ligne set "GTX10_OMBRES=far" dans config-gtx10.cmd donne ~3 % d'img/s de plus (les ombres du
 soleil au loin perdent les objets en mesh).
-Prerequis : Windows 10/11 64 bits, pilote NVIDIA recent (teste : 581.80), processeur avec AVX2
-(d3d12.dll), 32 Go de RAM testes, environ 8 Go libres sur le disque (les pipelines grossissent en jouant).
+Prerequis : Windows 10/11 64 bits, pilote NVIDIA recent (teste : 581.80), tout processeur x86-64 (AVX2 non requis)
+, 32 Go de RAM testes, environ 8 Go libres sur le disque (les pipelines grossissent en jouant).
 
-Sources, scripts de compilation et methode de test : https://github.com/cicicitroen/pascal-gtx10
+Sources, scripts de compilation et methode de test : https://github.com/Elzu400/larp-pascal-ivybridge
 Licences : larp et meshemu sont sous GPL-3.0 (LICENSE-larp.txt, bin\meshemu\LICENSE) ;
 FSR 3.1 : licence AMD (bin\fsr\license.md) ; DXC : bin\meshemu\tools\dxc-licenses.

@@ -8,8 +8,8 @@ A security problem (tampered file, fake pack, malicious script in a PR or an iss
 
 ## Fichiers officiels / Official files
 
-- Le pack ne se télécharge que depuis les [Releases de ce dépôt](https://github.com/cicicitroen/pascal-gtx10/releases). Chaque release donne les SHA-256 de `larp.exe`, `d3d12.dll` et `meshemu-conv.exe`, et le lien vers le zip larp qui va avec.
-- The pack is only downloaded from this repository's [Releases](https://github.com/cicicitroen/pascal-gtx10/releases). Each release lists the SHA-256 of `larp.exe`, `d3d12.dll` and `meshemu-conv.exe`, and links the larp zip that goes with it.
+- Le pack ne se télécharge que depuis les [Releases de ce dépôt](https://github.com/Elzu400/larp-pascal-ivybridge/releases). Chaque release donne les SHA-256 de `larp.exe`, `d3d12.dll` et `meshemu-conv.exe`, et le lien vers le zip larp qui va avec.
+- The pack is only downloaded from this repository's [Releases](https://github.com/Elzu400/larp-pascal-ivybridge/releases). Each release lists the SHA-256 of `larp.exe`, `d3d12.dll` and `meshemu-conv.exe`, and links the larp zip that goes with it.
 
 ## Ne rien exécuter d'autrui / Run nothing from others
 
