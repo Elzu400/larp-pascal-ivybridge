@@ -200,111 +200,6 @@ pub(crate) fn near_block(base: usize, size: usize, len: usize) -> Result<*mut u8
     bail!("no free page near the image")
 }
 
-/// A heap-leaked executable code slab allocated within `rel32` reach of a
-/// mapped image. Starts read-write so callers can populate trampolines and
-/// transitions to `PAGE_EXECUTE_READ` via [`CodeSlab::seal`].
-pub struct CodeSlab {
-    ptr: *mut u8,
-    cap: usize,
-}
-
-// SAFETY: `CodeSlab` uniquely owns its allocation until sealed; once sealed
-// it is immutable `PAGE_EXECUTE_READ` memory for the life of the process.
-unsafe impl Send for CodeSlab {}
-unsafe impl Sync for CodeSlab {}
-
-impl CodeSlab {
-    /// Allocates `cap` read-write bytes within `rel32` reach of
-    /// `[base, base + size)`.
-    pub fn alloc_near(base: usize, size: usize, cap: usize) -> Result<Self> {
-        let ptr = near_block(base, size, cap)?;
-        Ok(Self { ptr, cap })
-    }
-
-    /// Base virtual address of the slab.
-    #[must_use]
-    pub fn base_addr(&self) -> usize {
-        self.ptr as usize
-    }
-
-    /// Total byte capacity of the slab.
-    #[must_use]
-    pub fn cap(&self) -> usize {
-        self.cap
-    }
-
-    /// Mutable view of the unsealed slab for writing trampoline bytes.
-    pub fn as_mut_slice(&mut self) -> &mut [u8] {
-        // SAFETY: `self.ptr` points to `self.cap` committed `PAGE_READWRITE` bytes
-        // and `&mut self` guarantees exclusive access prior to sealing.
-        unsafe { std::slice::from_raw_parts_mut(self.ptr, self.cap) }
-    }
-
-    /// Marks the slab `PAGE_EXECUTE_READ`, flushes the instruction cache over
-    /// `used` bytes, and leaks it for the lifetime of the process.
-    pub fn seal(self, used: usize) -> Result<()> {
-        let mut old = 0;
-        // SAFETY: `self.ptr..self.ptr + self.cap` is our committed allocation.
-        if unsafe { VirtualProtect(self.ptr as _, self.cap, PAGE_EXECUTE_READ, &mut old) } == 0 {
-            bail!(
-                "VirtualProtect(CodeSlab seal) failed: {}",
-                std::io::Error::last_os_error()
-            );
-        }
-        let flush_len = used.min(self.cap);
-        if flush_len > 0 {
-            // SAFETY: code bytes inside our sealed executable slab.
-            unsafe {
-                FlushInstructionCache(GetCurrentProcess(), self.ptr as _, flush_len);
-            }
-        }
-        std::mem::forget(self);
-        Ok(())
-    }
-}
-
-/// Temporarily makes `addr..addr + len` writable, passes that byte slice to `f`,
-/// restores the original page protection, and flushes the instruction cache.
-///
-/// # Safety
-/// `addr..addr + len` must lie within a mapped, committed code region of this
-/// process, and no other thread may execute those bytes concurrently.
-pub unsafe fn patch_code(
-    addr: usize,
-    len: usize,
-    f: impl FnOnce(&mut [u8]) -> Result<()>,
-) -> Result<()> {
-    if len == 0 {
-        return f(&mut []);
-    }
-    let mut old = 0;
-    // SAFETY: caller guarantees mapped committed region.
-    if unsafe { VirtualProtect(addr as _, len, PAGE_EXECUTE_READWRITE, &mut old) } == 0 {
-        bail!(
-            "VirtualProtect(patch_code rw) failed at {addr:#x}: {}",
-            std::io::Error::last_os_error()
-        );
-    }
-    // SAFETY: region is now `PAGE_EXECUTE_READWRITE` and exclusively modified.
-    let bytes = unsafe { std::slice::from_raw_parts_mut(addr as *mut u8, len) };
-    let res = f(bytes);
-    let mut dummy = 0;
-    // SAFETY: restoring previous protection on the same region.
-    let restore_ok = unsafe { VirtualProtect(addr as _, len, old, &mut dummy) } != 0;
-    // SAFETY: flush modified instruction bytes before execution resumes.
-    unsafe {
-        FlushInstructionCache(GetCurrentProcess(), addr as _, len);
-    }
-    res?;
-    if !restore_ok {
-        bail!(
-            "VirtualProtect(patch_code restore) failed at {addr:#x}: {}",
-            std::io::Error::last_os_error()
-        );
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -326,9 +221,37 @@ mod tests {
         let count = patch(&mut code, at, thunks).unwrap();
         assert_eq!(count, 1);
         assert_eq!(code[0], 0xE8);
-        let rel = (thunks + 0 * THUNK_SIZE) as i64 - (at + 5) as i64;
+        let rel = thunks as i64 - (at + 5) as i64;
         assert_eq!(code[1..5], i32::try_from(rel).unwrap().to_le_bytes());
         assert_eq!(code[5..9], [0x0F, 0x1F, 0x40, 0x00]);
+    }
+
+    #[test]
+    fn patch_targets_register_specific_thunk_slot_and_skips_rsp() {
+        let at = 0x0000_7FF6_8000_0000;
+        let thunks = 0x0000_7FF6_9000_0000;
+        let rcx_load = [0x65, 0x48, 0x8B, 0x0C, 0x25, 0x58, 0, 0, 0]; // reg = 1
+        let rsp_load = [0x65, 0x48, 0x8B, 0x24, 0x25, 0x58, 0, 0, 0]; // reg = 4 (skipped)
+        let r8_load = [0x65, 0x4C, 0x8B, 0x04, 0x25, 0x58, 0, 0, 0]; // reg = 8
+        let mut code = vec![0xCC; 32];
+        code[0..9].copy_from_slice(&rcx_load);
+        code[9..18].copy_from_slice(&rsp_load);
+        code[18..27].copy_from_slice(&r8_load);
+
+        let count = patch(&mut code, at, thunks).unwrap();
+        assert_eq!(count, 2);
+
+        let rel_rcx = (thunks + THUNK_SIZE) as i64 - (at + 5) as i64;
+        assert_eq!(code[0], 0xE8);
+        assert_eq!(code[1..5], i32::try_from(rel_rcx).unwrap().to_le_bytes());
+        assert_eq!(code[5..9], [0x0F, 0x1F, 0x40, 0x00]);
+
+        assert_eq!(code[9..18], rsp_load);
+
+        let rel_r8 = (thunks + 8 * THUNK_SIZE) as i64 - (at + 18 + 5) as i64;
+        assert_eq!(code[18], 0xE8);
+        assert_eq!(code[19..23], i32::try_from(rel_r8).unwrap().to_le_bytes());
+        assert_eq!(code[23..27], [0x0F, 0x1F, 0x40, 0x00]);
     }
 
     #[test]

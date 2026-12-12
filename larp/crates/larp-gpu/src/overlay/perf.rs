@@ -2,8 +2,8 @@
 //! the last second (with the rate frame generation presents at, while it runs, in brackets after
 //! the title's) and a graph of the last frames' times, the same pair for the slowest hundredth and
 //! thousandth of the last minute's frames and for its longest frame, how busy the card is and what
-//! a frame copies, the process's and the card's memory (the card's as use / the limit of the kept
-//! textures / budget), what of the card's memory each of the layer's pools holds
+//! a frame copies, the process's and the card's memory (use / system budget, the layer's
+//! target and the remaining system budget), what of the card's memory each pool holds
 //! (`crate::hostmem`), and the host pipelines made and being made. F9 (`larp_hle`'s gameinput)
 //! goes through its sizes: small (one line painted by [`super::painted`]: the rate, the frame time
 //! and the 1 % low), medium (this panel, as text) and off. Shown from the start with
@@ -160,6 +160,12 @@ static PRESENTS: AtomicU64 = AtomicU64::new(0);
 /// A swap chain present was made.
 pub(crate) fn presented() {
     PRESENTS.fetch_add(1, Ordering::Relaxed);
+}
+
+/// The presents counted so far.
+#[cfg(test)]
+pub(crate) fn presents() -> u64 {
+    PRESENTS.load(Ordering::Relaxed)
 }
 
 /// The frame line's figures of its last second, as f32 bits (NaN before
@@ -358,65 +364,6 @@ mod sampler {
         bytes as f64 / f64::from(1u32 << 30)
     }
 
-    /// `FILETIME`, and `MEMORYSTATUSEX` (kernel32).
-    #[repr(C)]
-    #[derive(Default)]
-    struct FileTime {
-        low: u32,
-        high: u32,
-    }
-    #[repr(C)]
-    #[derive(Default)]
-    struct MemoryStatus {
-        length: u32,
-        load: u32,
-        total_phys: u64,
-        avail_phys: u64,
-        total_page: u64,
-        avail_page: u64,
-        total_virtual: u64,
-        avail_virtual: u64,
-        avail_extended: u64,
-    }
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn GetSystemTimes(idle: *mut FileTime, kernel: *mut FileTime, user: *mut FileTime) -> i32;
-        fn GlobalMemoryStatusEx(status: *mut MemoryStatus) -> i32;
-    }
-
-    /// `LARP_PERF_OVERLAY_COMPACT=1`: the panel without the card's memory by
-    /// pool and the count of pipelines (those being made still show).
-    fn compact() -> bool {
-        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *ON.get_or_init(|| std::env::var("LARP_PERF_OVERLAY_COMPACT").is_ok_and(|v| !matches!(v.trim(), "" | "0")))
-    }
-
-    /// How busy the PC's processors were, all of them, since the last call
-    /// (`GetSystemTimes`: kernel time holds idle time). `None` the first time.
-    fn cpu_busy() -> Option<f32> {
-        static LAST: std::sync::Mutex<(u64, u64)> = std::sync::Mutex::new((0, 0));
-        let (mut idle, mut kernel, mut user) = (FileTime::default(), FileTime::default(), FileTime::default());
-        // SAFETY: three out-parameters of this frame.
-        if unsafe { GetSystemTimes(&mut idle, &mut kernel, &mut user) } == 0 {
-            return None;
-        }
-        let v = |t: &FileTime| (u64::from(t.high) << 32) | u64::from(t.low);
-        let (idle, total) = (v(&idle), v(&kernel) + v(&user));
-        let (last_idle, last_total) =
-            std::mem::replace(&mut *LAST.lock().unwrap_or_else(|e| e.into_inner()), (idle, total));
-        let span = total.checked_sub(last_total).filter(|&d| d > 0 && last_total > 0)?;
-        let rest = idle.saturating_sub(last_idle).min(span);
-        Some(100.0 * (1.0 - rest as f32 / span as f32))
-    }
-
-    /// The PC's physical memory in use and all of it (`GlobalMemoryStatusEx`).
-    fn pc_memory() -> Option<(u64, u64)> {
-        let mut s = MemoryStatus { length: size_of::<MemoryStatus>() as u32, ..Default::default() };
-        // SAFETY: an out-parameter of this frame, its length set.
-        (unsafe { GlobalMemoryStatusEx(&mut s) } != 0)
-            .then(|| (s.total_phys.saturating_sub(s.avail_phys), s.total_phys))
-    }
-
     /// A size as the pools' rows give it: GB with a decimal from 1 GB on,
     /// else MB.
     fn size(bytes: u64) -> String {
@@ -455,7 +402,51 @@ mod sampler {
     /// A pool with less than this on the card has no row of its own.
     const ROW_LEAST: u64 = 64 << 20;
 
-    /// The card's memory by the layer's pools, under the `VRAM` row: a bar
+    /// The target can be below the system budget, especially with a launch
+    /// cap. Crossing it need not mean the system budget has run out.
+    fn vram(rows: &mut Vec<Row>, budget: u64, used: u64, target: Option<u64>) {
+        if budget == 0 {
+            rows.push(line("VRAM", format!("{:.1} GiB", gb(used)), Tone::Value));
+            return;
+        }
+        let tone = if used > budget { Tone::Fixed } else { Tone::Value };
+        rows.push(line("VRAM", format!("{:.1} / {:.1} GiB", gb(used), gb(budget)), tone));
+        if let Some(target) = target {
+            rows.push(line(
+                larp_core::i18n::text("perf.vram_target"),
+                format!("{:.1} GiB", gb(target)),
+                if used > target { Tone::Fixed } else { Tone::Value },
+            ));
+        }
+        // Round down to whole MiB so even a small overrun stays negative.
+        let left = (i128::from(budget) - i128::from(used)) >> 20;
+        rows.push(line(larp_core::i18n::text("perf.budget_left"), format!("{left} MiB"), tone));
+    }
+
+    #[test]
+    fn vram_distinguishes_the_target_from_the_system_budget() {
+        let mut rows = Vec::new();
+        vram(&mut rows, 8 << 30, 7 << 30, Some(6 << 30));
+        assert_eq!(rows[0].spans[1].text, "7.0 / 8.0 GiB");
+        assert_eq!(rows[1].spans[1].text, "6.0 GiB");
+        assert_eq!(rows[1].spans[1].tone, Tone::Fixed);
+        assert_eq!(rows[2].spans[1].text, "1024 MiB");
+        assert_eq!(rows[2].spans[1].tone, Tone::Value);
+
+        for (used, left, tone) in [(1 << 30, "0 MiB", Tone::Value), ((1 << 30) + 1, "-1 MiB", Tone::Fixed)] {
+            rows.clear();
+            vram(&mut rows, 1 << 30, used, None);
+            assert_eq!(rows.len(), 2);
+            assert_eq!(rows[1].spans[1].text, left);
+            assert_eq!(rows[1].spans[1].tone, tone);
+        }
+        rows.clear();
+        vram(&mut rows, 0, 1 << 30, None);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].spans[1].text, "1.0 GiB");
+    }
+
+    /// The card's memory by the layer's pools, under the `VRAM` rows: a bar
     /// of the pools and the free space of the layer's heaps stacked,
     /// largest first, and the memory no pool names after them, on a scale
     /// whose whole width is the larger of `budget` and `used` (or of what
@@ -498,6 +489,22 @@ mod sampler {
             rows.push(Row { band: Band::Plain, spans });
             rows.push(meter(vec![(share(bytes), c)], None, 2));
         }
+    }
+
+    fn memory_usage_text(used: u64, total: u64) -> String {
+        format!("{:.1} / {:.1} GB", gb(used), gb(total))
+    }
+
+    /// Available and total physical RAM, sampled only when the F9 panel refreshes.
+    fn physical_memory() -> Option<(u64, u64)> {
+        use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+
+        // SAFETY: MEMORYSTATUSEX is plain data filled by the Win32 call.
+        let mut status: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+        status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+        // SAFETY: dwLength is initialized to the exact structure size.
+        let ok = unsafe { GlobalMemoryStatusEx(&mut status) } != 0;
+        ok.then_some((status.ullAvailPhys, status.ullTotalPhys))
     }
 
     impl Sampler {
@@ -589,10 +596,15 @@ mod sampler {
                     Tone::Value,
                 ));
             }
-            // The PC's processors since the panel was last made (all of
-            // them, as the task manager says).
-            if let Some(cpu) = cpu_busy() {
-                rows.push(line("CPU", format!("{cpu:.0}%"), Tone::Value));
+            // System physical RAM (used / installed), separate from the
+            // process's committed private memory below.
+            if let Some((available, total)) = physical_memory() {
+                let used = total.saturating_sub(available);
+                rows.push(line(
+                    "RAM",
+                    memory_usage_text(used, total),
+                    Tone::Value,
+                ));
             }
             // Memory: the process's committed private memory, labelled
             // Commit, not RAM: it counts pages committed whether in the PC's
@@ -604,17 +616,10 @@ mod sampler {
             // layer's pools ([`memory`]); and the PC's memory shared with
             // the card once it is used.
             rows.push(line("Commit", format!("{:.1} GB", gb(crate::host::private_bytes())), Tone::Value));
-            // The PC's physical memory in use, of all of it.
-            if let Some((used, total)) = pc_memory() {
-                rows.push(line("RAM PC", format!("{:.1} / {:.1} GB", gb(used), gb(total)), Tone::Value));
-            }
             if let Some(g) = crate::host::host().and_then(|h| h.video_memory_groups()) {
                 let over = |group: [u64; 4]| if group[1] > group[0] { Tone::Fixed } else { Tone::Value };
-                let target = crate::cardmem::figures().map_or(g[0][0], |f| f.target());
-                rows.push(line("VRAM", format!("{:.1} / {:.1} / {:.1} GB", gb(g[0][1]), gb(target), gb(g[0][0])), over(g[0])));
-                if !compact() {
-                    memory(&mut rows, g[0][0], g[0][1]);
-                }
+                vram(&mut rows, g[0][0], g[0][1], crate::cardmem::figures().map(|f| f.target()));
+                memory(&mut rows, g[0][0], g[0][1]);
                 if g[1][1] >= 1 << 29 {
                     rows.push(line(
                         larp_core::i18n::text("perf.shared"),
@@ -627,9 +632,7 @@ mod sampler {
             // made, those being made now and those queued behind them (the
             // queue's count holds both).
             let [made, loaded, making, waiting] = crate::pipeline::host_counts();
-            if !compact() {
-                rows.push(line(larp_core::i18n::text("perf.pipelines"), format!("{}", made + loaded), Tone::Value));
-            }
+            rows.push(line(larp_core::i18n::text("perf.pipelines"), format!("{}", made + loaded), Tone::Value));
             if waiting > 0 {
                 let queued = waiting.saturating_sub(making);
                 rows.push(line(
@@ -639,6 +642,25 @@ mod sampler {
                 ));
             }
             Panel { columns: COLUMNS, rows }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{memory_usage_text, physical_memory};
+
+        #[test]
+        fn memory_usage_text_shows_used_and_total_in_gib() {
+            const GIB: u64 = 1 << 30;
+            assert_eq!(memory_usage_text(8 * GIB, 32 * GIB), "8.0 / 32.0 GB");
+        }
+
+        #[test]
+        fn physical_memory_reports_sane_totals() {
+            let (available, total) =
+                physical_memory().expect("GlobalMemoryStatusEx should report physical memory");
+            assert!(total > 0);
+            assert!(available <= total);
         }
     }
 }
