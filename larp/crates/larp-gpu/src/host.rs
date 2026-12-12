@@ -3003,6 +3003,7 @@ fn require_shader_caps(device: &ID3D12Device) -> Result<(), String> {
                  pipelines that need them are refused one by one)",
                 shader_cap_names(missing_barycentrics, missing_mesh_shaders),
             );
+            Ok(())
         }
         RequiredShaderCaps::Refused {
             missing_barycentrics,

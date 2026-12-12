@@ -7810,9 +7810,14 @@ impl State {
             {
                 args.refresh(list, arguments, len, Ask::sized(Who::Indirect, len));
                 if let Some((scratch, at, _opened)) = self.corner_place(list, &args, offset, vertices) {
-                    if !self.prepare_for(list, false, true) {
-                        why("prepare failed");
-                        return false;
+                    match self.prepare_for(list, false, true) {
+                        Prepare::Ready => {}
+                        // Masked out by its quad sample mask: nothing to draw, nothing dropped.
+                        Prepare::MaskedOut => return true,
+                        Prepare::Dropped => {
+                            why("prepare failed");
+                            return false;
+                        }
                     }
                     #[cfg(not(feature = "diagnostics"))]
                     list.note_program(|| self.program_text("indirect corner"));
