@@ -40,9 +40,9 @@ In game
 Expected on a GTX 1080: 15-22 fps at render scale 0.4 (768x432 upscaled to 1920x1080 with FSR 3.1).
 Option: the line set "GTX10_OMBRES=far" in config-gtx10.cmd gives ~3 % more fps (distant sun shadows lose
 the mesh objects).
-Requirements: Windows 10/11 64-bit, recent NVIDIA driver (tested: 581.80), CPU with AVX2 (d3d12.dll),
+Requirements: Windows 10/11 64-bit, recent NVIDIA driver (tested: 581.80), any x86-64 CPU (AVX2 not required),
 tested with 32 GB of RAM, about 8 GB free on the drive (the pipelines grow as you play).
 
-Sources, build scripts and test method: https://github.com/cicicitroen/pascal-gtx10
+Sources, build scripts and test method: https://github.com/Elzu400/larp-pascal-ivybridge
 Licenses: larp and meshemu are GPL-3.0 (LICENSE-larp.txt, bin\meshemu\LICENSE);
 FSR 3.1: AMD license (bin\fsr\license.md); DXC: bin\meshemu\tools\dxc-licenses.

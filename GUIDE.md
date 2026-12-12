@@ -14,7 +14,7 @@ Ce guide installe le pack GTX10 sans rien connaître à l'informatique. Compte 1
 
 ## 1. Télécharger les deux fichiers
 
-1. Ouvre la page du pack : https://github.com/cicicitroen/pascal-gtx10/releases
+1. Ouvre la page du pack : https://github.com/Elzu400/larp-pascal-ivybridge/releases
    Prends la version la plus récente (tout en haut). Dans sa partie **Assets**, clique sur le zip du pack, **`GTX10-pack-v….zip`**.
 2. Dans le texte de cette même version, clique sur le lien vers **larp** : il ouvre la version de larp qui va avec ce pack (une autre version ne marchera pas).
    Dans sa partie **Assets**, clique sur le zip qui finit par **`-windows-FULL.zip`** (`larp-v…-windows-FULL.zip`).

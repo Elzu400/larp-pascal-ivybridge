@@ -7,7 +7,7 @@ Un pack pour [larp](https://github.com/larpcity/larp) qui rend le jeu jouable su
 **Suis le [guide pas à pas](GUIDE.md).**
 
 > [!CAUTION]
-> **Sécurité : télécharge le pack uniquement depuis les [Releases de ce dépôt](https://github.com/cicicitroen/pascal-gtx10/releases)**, et larp uniquement depuis le lien donné dans ces releases. Vérifie les SHA-256 indiqués dans la release.
+> **Sécurité : télécharge le pack uniquement depuis les [Releases de ce dépôt](https://github.com/Elzu400/larp-pascal-ivybridge/releases)**, et larp uniquement depuis le lien donné dans ces releases. Vérifie les SHA-256 indiqués dans la release.
 >
 > **N'exécute rien qui vienne d'une autre personne** si tu ne sais pas exactement ce que ça fait : scripts (`.ps1`, `.cmd`, `.bat`), `.exe`, `.dll` ou zips proposés dans une *Pull Request*, une *Issue*, un commentaire, un fork, Discord ou ailleurs, même s'ils disent « corriger » le pack ou viennent « de ma part ». Je ne demande jamais de lancer un script envoyé en commentaire ou en PR.
 
@@ -32,7 +32,7 @@ Si tu essaies une autre carte, dis-le dans les *Issues* du dépôt (marche ou pa
 
 - Windows 10 ou 11, 64 bits (testé sous Windows 11).
 - Une GTX 10 (voir le tableau), avec un pilote NVIDIA récent (testé : 581.80).
-- Processeur avec **AVX2** (exigé par le patch mesh, `d3d12.dll`).
+- Tout processeur x86-64 : **AVX2 non requis** (les instructions AVX2 du jeu sont traduites au chargement).
 - Mémoire vive : testé avec 32 Go.
 - Environ **8 Go libres** sur le disque de `C:\Larp` : larp et le pack (~0,5 Go), plus les pipelines compilés, qui grossissent en jouant (5 Go après plusieurs jours de jeu).
 - Le jeu, **d'origine** (l'exe que larp connaît, voir plus bas).
@@ -40,7 +40,7 @@ Si tu essaies une autre carte, dis-le dans les *Issues* du dépôt (marche ou pa
 
 ## Jouer (sans rien compiler)
 
-1. Ouvrir la dernière version du pack dans les [**Releases**](https://github.com/cicicitroen/pascal-gtx10/releases) de ce dépôt : elle indique la version de larp à prendre, avec son lien. Télécharger ce zip de larp (`larp-v…-windows-FULL.zip`) et l'extraire dans `C:\` (le zip contient déjà un dossier `Larp` → `C:\Larp`). Un SSD de préférence (tests faits sur SSD) ; un autre lecteur que `C:` marche aussi (`D:\Larp`...).
+1. Ouvrir la dernière version du pack dans les [**Releases**](https://github.com/Elzu400/larp-pascal-ivybridge/releases) de ce dépôt : elle indique la version de larp à prendre, avec son lien. Télécharger ce zip de larp (`larp-v…-windows-FULL.zip`) et l'extraire dans `C:\` (le zip contient déjà un dossier `Larp` → `C:\Larp`). Un SSD de préférence (tests faits sur SSD) ; un autre lecteur que `C:` marche aussi (`D:\Larp`...).
 2. Télécharger le zip du pack (`GTX10-pack-v….zip`, même release) et l'extraire **dans `C:\Larp`** (remplacer les fichiers : `bin\larp.exe` est remplacé). Chaque pack ne va qu'avec la version de larp indiquée dans sa release.
 3. Lancer **`Jouer-GTX10.cmd`**. Au premier lancement :
    - langue : **F**rançais (défaut) ou **E**nglish ;
