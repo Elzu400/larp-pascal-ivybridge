@@ -7,7 +7,7 @@ This guide installs the GTX10 pack with no computer knowledge needed. Allow 10 m
 ## What you need
 
 - Windows 10 or 11.
-- An NVIDIA **GTX 1080** card: the only one tested. A 1070 or 1080 Ti should work, with no guarantee. A 1050 or a 1060 3 GB will not work (see the table in the [README](README.en.md#cards)).
+- An NVIDIA **GTX 1080** card: the only one tested. A 1070 or 1080 Ti should work, with no guarantee. A 1050 or a 1060 3 GB will not work (see the table in the [README](README.md#cards)).
 - An up-to-date NVIDIA driver.
 - Your game, already installed: a folder that contains the file `game_scarlett_master.exe`, **unmodified**. AMRIATO's launcher modifies this file (there is then a `game_scarlett_master.exe.stock` next to it): larp will refuse that folder. If you use AMRIATO, keep a separate copy of the game that AMRIATO never ran.
 - **10 GB free** on drive C:.
@@ -75,7 +75,7 @@ To quit: close the game window. If the black window stays open, close it too.
 | `F6` | after `F10`: gives the mouse back to the game |
 | `F9` | shows or hides the frames-per-second counter |
 
-The game keys (move, aim...) are in the [README](README.en.md#keys-keyboard--mouse-profile).
+The game keys (move, aim...) are in the [README](README.md#keys-keyboard--mouse-profile).
 
 ## If it does not work
 
