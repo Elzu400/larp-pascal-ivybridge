@@ -3664,6 +3664,7 @@ pub(crate) fn compile(
         )
     };
     if let Err(e) = compiled {
+        tracing::warn!(error = %e, hresult = %format!("0x{:08X}", e.code().0 as u32), "shaders of ours: D3DCompile failed");
         if let Some(errors) = errors {
             // SAFETY: the blob's own bytes.
             let text = unsafe {

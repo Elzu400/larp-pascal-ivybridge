@@ -185,7 +185,7 @@ impl Shader {
                         let applied = crate::shader_replace::apply(&self.hash, self.stage, &mut t.host);
                         t.replaced = applied.is_some();
                         if without && applied.is_none() {
-                            done = Err("it does not translate, and its replacement was refused".to_owned());
+                            done = Err("it does not translate, and no no-ray replacement was applied".to_owned());
                         }
                     }
                     Err(_) => crate::shader_replace::untranslated(&self.hash, self.stage),

@@ -675,13 +675,17 @@ RWStructuredBuffer<float4> cells : register(u1);
 // Three a point: red, green and blue, each a mean and a direction.
 RWStructuredBuffer<float4> points : register(u2);
 static const float3 LUMA = float3(0.2126, 0.7152, 0.0722);
+// vkd3d-shader does not implement the SM4 isnan/isinf expressions; finite
+// checks by comparison keep the same meaning on Wine and native D3DCompile.
+bool not_finite(float x) { return x != x || abs(x) > 3.402823466e+38; }
+bool any_not_finite(float3 x) { return any(x != x) || any(abs(x) > 3.402823466e+38); }
 
 // The share of `level` given in a scene as bright as the slow mean says
 // (`knee`): all of it in the dark, half where the mean is `knee`, less in
 // daylight.
 float lit_share() {
     float m = dot(max(cells[CELLS].rgb, 0.0), LUMA);
-    m = isnan(m) || isinf(m) ? 0.0 : m;
+    m = not_finite(m) ? 0.0 : m;
     return knee > 0.0 ? knee / (knee + m) : 1.0;
 }
 
@@ -704,10 +708,10 @@ void keep(uint3 at : SV_DispatchThreadID) {
     for (uint y = 0; y < 5; y++) for (uint x = 0; x < 5; x++) {
         uint2 p = uint2((float2(at.xy) + (float2(x, y) + 0.5) / 5.0) * float2(w, h) / float2(CX, CY));
         float3 c = max(radiance[p], 0.0);
-        c = any(isnan(c)) || any(isinf(c)) ? 0.0 : c;
+        c = any_not_finite(c) ? 0.0 : c;
         float4 share = cells[SHARES + (at.y * CX + at.x) * 25 + y * 5 + x];
         float3 own = max(share.yzw, 0.0);
-        own = any(isnan(own)) || any(isinf(own)) ? 0.0 : own;
+        own = any_not_finite(own) ? 0.0 : own;
         // The stand-in's own light sent back (`self_k`): a lit place sends
         // out far more than it got from the stand-in and keeps nearly all.
         c -= self_k * min(c, own);
@@ -720,7 +724,7 @@ void keep(uint3 at : SV_DispatchThreadID) {
     // jump with each step.
     float3 now = sum / 25.0;
     float4 was = cells[at.y * CX + at.x];
-    bool held = was.a > 0.0 && !any(isnan(was.rgb)) && !any(isinf(was.rgb));
+    bool held = was.a > 0.0 && !any_not_finite(was.rgb);
     cells[at.y * CX + at.x] = float4(held ? lerp(now, max(was.rgb, 0.0), saturate(calm)) : now, 1.0);
 }
 [RootSignature(RS)]
@@ -868,10 +872,10 @@ void reflect_light(uint3 at : SV_DispatchThreadID) {
     float3 found = all + 2.0 * float3(dot(sr.xyz, ray), dot(sg.xyz, ray), dot(sb.xyz, ray)) / sum;
     found = clamp(found, 0.1 * all, 3.0 * all);
     found = lerp(found, cells[CELLS].rgb, 0.2) * level * lit_share();
-    found = any(isnan(found)) || any(isinf(found)) ? 0.0 : max(found, 0.0);
+    found = any_not_finite(found) ? 0.0 : max(found, 0.0);
     if (hue > 0.0) found = min(found, hue * dot(found, LUMA) + 1e-6);
     float3 was = reflected[at.xy];
-    was = any(isnan(was)) || any(isinf(was)) ? 0.0 : max(was, 0.0);
+    was = any_not_finite(was) ? 0.0 : max(was, 0.0);
     float has = dot(was, LUMA);
     was *= min(1.0, dot(found, LUMA) / max(has, 1e-6));
     reflected[at.xy] = lerp(found, was, constant);
@@ -899,10 +903,10 @@ void bound_light(uint3 at : SV_DispatchThreadID) {
         found = lerp(seen_there, found, 0.2);
     }
     found *= level * lit_share();
-    found = any(isnan(found)) || any(isinf(found)) ? 0.0 : max(found, 0.0);
+    found = any_not_finite(found) ? 0.0 : max(found, 0.0);
     if (hue > 0.0) found = min(found, hue * dot(found, LUMA) + 1e-6);
     float3 was = reflected[at.xy];
-    was = any(isnan(was)) || any(isinf(was)) ? 0.0 : max(was, 0.0);
+    was = any_not_finite(was) ? 0.0 : max(was, 0.0);
     float has = dot(was, LUMA);
     was *= min(1.0, dot(found, LUMA) / max(has, 1e-6));
     reflected[at.xy] = lerp(found, was, constant);
@@ -981,11 +985,11 @@ void raise(uint3 at : SV_DispatchThreadID) {
     found = all + 1.2 * float3(dot(sr.xyz, n), dot(sg.xyz, n), dot(sb.xyz, n)) / sum;
     found = clamp(found, 0.2 * all, 2.5 * all);
     found = lerp(found, cells[CELLS].rgb, 0.2) * level * open;
-    found = (isnan(found) || isinf(found)) ? 0.0 : max(found, 0.0);
+    found = any_not_finite(found) ? 0.0 : max(found, 0.0);
     // No colour runs away on its own (`hue`).
     if (hue > 0.0) found = min(found, hue * dot(found, LUMA) + 1e-6);
     float3 was = unpack(light[p]);
-    was = (isnan(was) || isinf(was)) ? 0.0 : max(was, 0.0);
+    was = any_not_finite(was) ? 0.0 : max(was, 0.0);
     // Magenta/violet garbage the probes' memory held (green far under red and
     // blue): dropped, as VIctory-Belobug-AMD does (ambient.rs, "Filter magenta
     // garbage probes"). Seen on an RTX 5080 as a purple-blue glow on a lit
@@ -1067,21 +1071,80 @@ unsafe impl Send for Pass {}
 // SAFETY: as above.
 unsafe impl Sync for Pass {}
 
+fn ambient_stage_error(stage: &'static str, pipeline: &str, e: &windows::core::Error) {
+    tracing::warn!(
+        stage,
+        pipeline,
+        error = %e,
+        hresult = %format!("0x{:08X}", e.code().0 as u32),
+        "ambient stand-in: pipeline creation failed"
+    );
+}
+
+/// The stand-in's root signature, built from its parameters instead of the
+/// shader's `[RootSignature(RS)]`: Wine's `vkd3d-shader` drops the attribute,
+/// leaving a D3DCompile blob from which `CreateRootSignature` returns E_FAIL.
+fn ambient_root_signature(device: &ID3D12Device) -> windows::core::Result<ID3D12RootSignature> {
+    let srv = D3D12_DESCRIPTOR_RANGE {
+        RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
+        NumDescriptors: 1,
+        BaseShaderRegister: 0,
+        RegisterSpace: 0,
+        OffsetInDescriptorsFromTableStart: D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND,
+    };
+    let uav = D3D12_DESCRIPTOR_RANGE {
+        RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_UAV,
+        NumDescriptors: 1,
+        BaseShaderRegister: 0,
+        RegisterSpace: 0,
+        OffsetInDescriptorsFromTableStart: D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND,
+    };
+    let table = |range: &D3D12_DESCRIPTOR_RANGE| D3D12_ROOT_PARAMETER {
+        ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+        Anonymous: D3D12_ROOT_PARAMETER_0 {
+            DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE {
+                NumDescriptorRanges: 1,
+                pDescriptorRanges: range,
+            },
+        },
+        ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
+    };
+    let params = [
+        crate::host::root_param_constants(0, WORDS as u32),
+        table(&srv),
+        table(&uav),
+        crate::host::root_param_descriptor(D3D12_ROOT_PARAMETER_TYPE_UAV, 1),
+        crate::host::root_param_descriptor(D3D12_ROOT_PARAMETER_TYPE_UAV, 2),
+    ];
+    crate::host::root_signature_from_params(device, &params)
+}
+
 fn make(device: &ID3D12Device, buffer: impl Fn(u64) -> Option<ID3D12Resource>) -> windows::core::Result<Pass> {
     let mut root: Option<ID3D12RootSignature> = None;
     let mut pipeline = |part: &str, entry| -> windows::core::Result<ID3D12PipelineState> {
-        let code = crate::host::compile(&format!("#define {part}\n{SOURCE}"), entry, s!("cs_5_1"))?;
-        // SAFETY: the root signature is inside the shader; plain creations.
+        let code = crate::host::compile(&format!("#define {part}\n{SOURCE}"), entry, s!("cs_5_1"))
+            .map_err(|e| {
+                ambient_stage_error("d3dcompile", part, &e);
+                e
+            })?;
+        // SAFETY: the root signature is created from live parameters; plain
+        // creations.
         unsafe {
             if root.is_none() {
-                root = Some(device.CreateRootSignature(0, &code)?);
+                root = Some(ambient_root_signature(device).map_err(|e| {
+                    ambient_stage_error("create_root_signature", part, &e);
+                    e
+                })?);
             }
             let desc = D3D12_COMPUTE_PIPELINE_STATE_DESC {
                 pRootSignature: std::mem::transmute_copy(&root),
                 CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() },
                 ..Default::default()
             };
-            device.CreateComputePipelineState(&desc)
+            device.CreateComputePipelineState(&desc).map_err(|e| {
+                ambient_stage_error("create_compute_pipeline_state", part, &e);
+                e
+            })
         }
     };
     let keep = pipeline("KEEP", s!("keep"))?;
@@ -1246,16 +1309,49 @@ struct NeutralPass {
 }
 
 fn make_neutral(device: &ID3D12Device) -> windows::core::Result<NeutralPass> {
-    let code = crate::host::compile(NEUTRAL_SOURCE, s!("neutral"), s!("cs_5_1"))?;
-    // SAFETY: the shader contains its root signature; the code lives through creation.
+    let code = crate::host::compile(NEUTRAL_SOURCE, s!("neutral"), s!("cs_5_1"))
+        .map_err(|e| {
+            ambient_stage_error("d3dcompile", "NEUTRAL", &e);
+            e
+        })?;
+    // SAFETY: the root signature is built from live parameters; the code lives
+    // through creation.
     unsafe {
-        let root: ID3D12RootSignature = device.CreateRootSignature(0, &code)?;
+        let range = D3D12_DESCRIPTOR_RANGE {
+            RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_UAV,
+            NumDescriptors: 1,
+            BaseShaderRegister: 0,
+            RegisterSpace: 0,
+            OffsetInDescriptorsFromTableStart: D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND,
+        };
+        let params = [
+            crate::host::root_param_constants(0, 3),
+            D3D12_ROOT_PARAMETER {
+                ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+                Anonymous: D3D12_ROOT_PARAMETER_0 {
+                    DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE {
+                        NumDescriptorRanges: 1,
+                        pDescriptorRanges: &range,
+                    },
+                },
+                ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
+            },
+        ];
+        let root: ID3D12RootSignature = crate::host::root_signature_from_params(device, &params)
+            .map_err(|e| {
+                ambient_stage_error("create_root_signature", "NEUTRAL", &e);
+                e
+            })?;
         let desc = D3D12_COMPUTE_PIPELINE_STATE_DESC {
             pRootSignature: std::mem::transmute_copy(&root),
             CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() },
             ..Default::default()
         };
-        Ok(NeutralPass { root, pipeline: device.CreateComputePipelineState(&desc)? })
+        let pipeline = device.CreateComputePipelineState(&desc).map_err(|e| {
+            ambient_stage_error("create_compute_pipeline_state", "NEUTRAL", &e);
+            e
+        })?;
+        Ok(NeutralPass { root, pipeline })
     }
 }
 
